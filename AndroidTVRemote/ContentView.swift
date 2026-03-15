@@ -1,33 +1,27 @@
+import AppKit
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var discovery = DeviceDiscoveryService()
-    @StateObject private var remoteStore = RemoteControlStore()
+    @ObservedObject private var discovery = DeviceDiscoveryService.shared
+    @ObservedObject private var remoteStore = RemoteControlStore.shared
 
     private let appCards = QuickLaunchApp.featured
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.09, green: 0.10, blue: 0.14), Color(red: 0.05, green: 0.06, blue: 0.09)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+        GeometryReader { proxy in
+            let useVerticalLayout = proxy.size.width < 980 || proxy.size.height < 760
 
-            VStack(spacing: 18) {
-                header
-                statusPanel
+            ZStack {
+                backgroundLayer
 
-                HStack(alignment: .top, spacing: 18) {
-                    deviceList
-                        .frame(width: 310)
-
-                    remotePanel
+                VStack(spacing: 14) {
+                    header
+                    statusPanel
+                    mainContent(vertical: useVerticalLayout)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
-            .padding(20)
         }
         .onAppear {
             remoteStore.statusDidChange = { status in
@@ -45,103 +39,145 @@ struct ContentView: View {
         }
     }
 
+    private var backgroundLayer: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.08, green: 0.10, blue: 0.14),
+                    Color(red: 0.04, green: 0.05, blue: 0.08)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+
+            Circle()
+                .fill(Color(red: 0.11, green: 0.54, blue: 0.96).opacity(0.14))
+                .frame(width: 300, height: 300)
+                .blur(radius: 50)
+                .offset(x: -260, y: -220)
+
+            Circle()
+                .fill(Color(red: 0.19, green: 0.84, blue: 0.62).opacity(0.10))
+                .frame(width: 260, height: 260)
+                .blur(radius: 46)
+                .offset(x: 280, y: 210)
+        }
+    }
+
+    @ViewBuilder
+    private func mainContent(vertical: Bool) -> some View {
+        if vertical {
+            ScrollView {
+                VStack(spacing: 14) {
+                    deviceList
+                    remotePanel
+                        .frame(minHeight: 520)
+                }
+                .padding(.bottom, 8)
+            }
+            .scrollIndicators(.never)
+        } else {
+            HStack(alignment: .top, spacing: 14) {
+                deviceList
+                    .frame(width: 320)
+                remotePanel
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+    }
+
     private var header: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("Android TV Remote")
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-                Text("Local Network Control")
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.7))
+                Text("Local network control from your Mac")
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.65))
             }
 
             Spacer()
 
-            Button {
-                remoteStore.send(.settings)
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .padding(12)
-                    .background(Circle().fill(Color.white.opacity(0.09)))
-            }
-            .buttonStyle(.plain)
-            .disabled(!isConnected)
+            appSettingsControl
 
-            Button {
+            headerIconButton(systemName: "power") {
                 remoteStore.send(.power)
-            } label: {
-                Image(systemName: "power")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(.green)
-                    .padding(12)
-                    .background(Circle().fill(Color.white.opacity(0.09)))
             }
-            .buttonStyle(.plain)
+            .foregroundStyle(Color(red: 0.22, green: 0.94, blue: 0.70))
             .disabled(!isConnected)
+            .accessibilityLabel("TV Power")
         }
     }
 
     private var statusPanel: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(remoteStore.status.title)
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                Text(remoteStore.status.message)
-                    .font(.system(size: 13, weight: .regular, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.72))
+        HStack(alignment: .center, spacing: 12) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(statusAccent)
+                    .frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(remoteStore.status.title)
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text(remoteStore.status.message)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.68))
+                        .lineLimit(2)
+                }
             }
 
             Spacer()
 
+            infoPill(label: currentAppDisplayName, tint: Color(red: 0.11, green: 0.54, blue: 0.96))
+            infoPill(label: discovery.devices.isEmpty ? "No TVs" : "\(discovery.devices.count) TVs", tint: Color.white.opacity(0.8))
+
             if remoteStore.status.isBusy {
                 ProgressView()
                     .controlSize(.small)
+                    .tint(.white)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white.opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
-        )
+        .background(cardBackground)
+        .overlay(cardStroke)
     }
 
     private var deviceList: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Discovered TVs")
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Devices")
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("Available Android TV / Google TV devices")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.62))
+                }
+
                 Spacer()
+
                 Button("Scan") {
                     refreshScan()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Color(red: 0.12, green: 0.50, blue: 0.95))
+                .tint(Color(red: 0.11, green: 0.54, blue: 0.96))
             }
 
             if discovery.devices.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("No devices found")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Check that your Android TV and Mac are on the same Wi-Fi and Android TV Remote Service is enabled.")
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                    Text("Make sure your Mac and TV are on the same network and Android TV Remote Service is enabled.")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.68))
                 }
-                .padding(12)
+                .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.white.opacity(0.05))
-                )
+                .background(innerCardBackground)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 10) {
@@ -149,36 +185,20 @@ struct ContentView: View {
                             Button {
                                 remoteStore.connect(to: device)
                             } label: {
-                                HStack(spacing: 10) {
-                                    Circle()
-                                        .fill(Color.green.opacity(0.8))
-                                        .frame(width: 8, height: 8)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(device.name)
-                                            .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                            .foregroundStyle(.white)
-                                        Text(device.subtitle)
-                                            .font(.system(size: 11, weight: .regular, design: .rounded))
-                                            .foregroundStyle(.white.opacity(0.62))
-                                    }
-                                    Spacer()
-                                }
-                                .padding(10)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(Color.white.opacity(0.05))
-                                )
+                                deviceRow(for: device)
                             }
                             .buttonStyle(.plain)
                         }
                     }
+                    .padding(.vertical, 2)
                 }
+                .scrollIndicators(.never)
             }
 
             if case .awaitingCode = remoteStore.status {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Pairing code")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Pairing Code")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                     TextField("A1B2C3", text: $remoteStore.pairingCode)
                         .textFieldStyle(.roundedBorder)
@@ -186,132 +206,290 @@ struct ContentView: View {
                         remoteStore.submitPairingCode()
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(.green)
+                    .tint(Color(red: 0.19, green: 0.84, blue: 0.62))
                 }
-                .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.white.opacity(0.05))
-                )
+                .padding(14)
+                .background(innerCardBackground)
             }
 
             if let error = remoteStore.lastError {
                 Text(error)
-                    .font(.system(size: 12, weight: .regular, design: .rounded))
-                    .foregroundStyle(Color(red: 1, green: 0.55, blue: 0.55))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color(red: 1.0, green: 0.56, blue: 0.56))
             }
         }
-        .padding(14)
+        .padding(16)
+        .background(cardBackground)
+        .overlay(cardStroke)
+    }
+
+    private func deviceRow(for device: RemoteDevice) -> some View {
+        let isSelected = remoteStore.pairedDevice?.id == device.id
+
+        return HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill((isSelected ? Color(red: 0.19, green: 0.84, blue: 0.62) : Color(red: 0.11, green: 0.54, blue: 0.96)).opacity(0.18))
+                    .frame(width: 42, height: 42)
+                Image(systemName: "tv.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(device.name)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(device.subtitle)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.58))
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            if isSelected {
+                Text(isConnected ? "Connected" : "Selected")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Color.white.opacity(0.10)))
+            }
+        }
+        .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.white.opacity(0.08))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isSelected ? Color.white.opacity(0.08) : Color.white.opacity(0.045))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.white.opacity(0.11), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(isSelected ? Color.white.opacity(0.14) : Color.white.opacity(0.06), lineWidth: 1)
         )
     }
 
     private var remotePanel: some View {
-        VStack(spacing: 14) {
-            quickAppsRow
-            dpad
-            mediaRow
-            volumeRow
-            textInput
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.white.opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.12), lineWidth: 1)
-        )
-    }
-
-    private var quickAppsRow: some View {
-        HStack(spacing: 10) {
-            ForEach(appCards) { app in
-                Button {
-                    remoteStore.send(.launchApp(app.packageName))
-                } label: {
-                    VStack(spacing: 6) {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color(hex: app.accent))
-                            .frame(height: 42)
-                            .overlay(
-                                Text(String(app.title.prefix(1)))
-                                    .font(.system(size: 19, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white)
-                            )
-                        Text(app.title)
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.9))
-                    }
-                    .frame(maxWidth: .infinity)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 16) {
+                    quickAppsSection
+                    dpadSection
+                    mediaSection
+                    volumeSection
                 }
-                .buttonStyle(.plain)
-                .disabled(!isConnected)
+                .padding(16)
+            }
+            .scrollIndicators(.never)
+
+            Divider()
+                .overlay(Color.white.opacity(0.08))
+
+            textInputSection
+                .padding(16)
+                .background(Color.white.opacity(0.03))
+        }
+        .background(cardBackground)
+        .overlay(cardStroke)
+    }
+
+    private var quickAppsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Quick Apps")
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 10)], spacing: 10) {
+                ForEach(appCards) { app in
+                    Button {
+                        remoteStore.send(.launchApp(app.packageName))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color(hex: app.accent))
+                                .frame(height: 46)
+                                .overlay(
+                                    Text(String(app.title.prefix(1)))
+                                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                                        .foregroundStyle(.white)
+                                )
+                            Text(app.title)
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .lineLimit(1)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(innerCardBackground)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!isConnected)
+                }
             }
         }
     }
 
-    private var dpad: some View {
-        VStack(spacing: 10) {
-            remoteButton(symbol: "chevron.up", size: 56) { remoteStore.send(.dpadUp) }
-            HStack(spacing: 10) {
-                remoteButton(symbol: "chevron.left", size: 56) { remoteStore.send(.dpadLeft) }
-                remoteButton(symbol: "circle.inset.filled", title: "OK", size: 72) { remoteStore.send(.select) }
-                remoteButton(symbol: "chevron.right", size: 56) { remoteStore.send(.dpadRight) }
+    private var dpadSection: some View {
+        VStack(spacing: 12) {
+            sectionTitle("Navigation")
+
+            VStack(spacing: 10) {
+                remoteButton(symbol: "chevron.up", size: 56) {
+                    remoteStore.send(.dpadUp)
+                }
+
+                HStack(spacing: 10) {
+                    remoteButton(symbol: "chevron.left", size: 56) {
+                        remoteStore.send(.dpadLeft)
+                    }
+                    remoteButton(symbol: "circle.inset.filled", title: "OK", size: 78) {
+                        remoteStore.send(.select)
+                    }
+                    remoteButton(symbol: "chevron.right", size: 56) {
+                        remoteStore.send(.dpadRight)
+                    }
+                }
+
+                remoteButton(symbol: "chevron.down", size: 56) {
+                    remoteStore.send(.dpadDown)
+                }
             }
-            remoteButton(symbol: "chevron.down", size: 56) { remoteStore.send(.dpadDown) }
+            .frame(maxWidth: .infinity)
         }
     }
 
-    private var mediaRow: some View {
-        HStack(spacing: 10) {
-            remoteButton(symbol: "arrowshape.turn.up.left", title: "Back", size: 54) { remoteStore.send(.back) }
-            remoteButton(symbol: "house.fill", title: "Home", size: 54) { remoteStore.send(.home) }
-            remoteButton(symbol: "playpause.fill", title: "Play", size: 54) { remoteStore.send(.playPause) }
-            remoteButton(symbol: "speaker.slash.fill", title: "Mute", size: 54) { remoteStore.send(.mute) }
-        }
-    }
+    private var mediaSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Remote Controls")
 
-    private var volumeRow: some View {
-        HStack(spacing: 12) {
-            remoteButton(symbol: "plus", title: "Vol+", size: 52) { remoteStore.send(.volumeUp) }
-            ProgressView(value: currentVolumeProgress)
-                .tint(Color(red: 0.2, green: 0.6, blue: 1.0))
-                .frame(maxWidth: .infinity)
-            remoteButton(symbol: "minus", title: "Vol-", size: 52) { remoteStore.send(.volumeDown) }
-        }
-        .padding(.horizontal, 14)
-    }
-
-    private var textInput: some View {
-        HStack(spacing: 8) {
-            TextField("Type text to TV", text: $remoteStore.textDraft)
-                .textFieldStyle(.roundedBorder)
-                .disabled(!isConnected)
-            Button("Send") {
-                remoteStore.sendTextDraft()
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+                remoteTile(symbol: "arrowshape.turn.up.left", title: "Back") { remoteStore.send(.back) }
+                remoteTile(symbol: "house.fill", title: "Home") { remoteStore.send(.home) }
+                remoteTile(symbol: "playpause.fill", title: "Play") { remoteStore.send(.playPause) }
+                remoteTile(symbol: "speaker.slash.fill", title: "Mute") { remoteStore.send(.mute) }
+                remoteTile(symbol: "gearshape.fill", title: "TV Set") { remoteStore.send(.settings) }
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(!isConnected || remoteStore.textDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+    }
+
+    private var volumeSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Volume")
+
+            HStack(spacing: 12) {
+                remoteTile(symbol: "minus", title: "Down") {
+                    remoteStore.send(.volumeDown)
+                }
+                .frame(width: 94)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Level")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.72))
+                        Spacer()
+                        if let level = remoteStore.volumeLevel,
+                           let max = remoteStore.volumeMaximum {
+                            Text("\(level)/\(max)")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    ProgressView(value: currentVolumeProgress)
+                        .tint(Color(red: 0.11, green: 0.54, blue: 0.96))
+                }
+
+                remoteTile(symbol: "plus", title: "Up") {
+                    remoteStore.send(.volumeUp)
+                }
+                .frame(width: 94)
+            }
+        }
+    }
+
+    private var textInputSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Type to TV")
+
+            HStack(spacing: 8) {
+                TextField("Type text to TV", text: $remoteStore.textDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(!isConnected)
+                Button("Send") {
+                    remoteStore.sendTextDraft()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color(red: 0.11, green: 0.54, blue: 0.96))
+                .disabled(!isConnected || remoteStore.textDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.56))
+                .textCase(.uppercase)
+            Spacer()
+        }
+    }
+
+    private func infoPill(label: String, tint: Color) -> some View {
+        HStack(spacing: 7) {
+            Circle()
+                .fill(tint)
+                .frame(width: 7, height: 7)
+            Text(label)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
+    }
+
+    private func headerIconButton(systemName: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 18, weight: .semibold))
+                .frame(width: 46, height: 46)
+                .background(
+                    Circle()
+                        .fill(Color.white.opacity(0.08))
+                )
+                .overlay(
+                    Circle()
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+    }
+
+    private func remoteTile(symbol: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(innerCardBackground)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isConnected)
     }
 
     private func remoteButton(symbol: String, title: String? = nil, size: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 Image(systemName: symbol)
                     .font(.system(size: 18, weight: .semibold))
                 if let title {
                     Text(title)
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
                 }
             }
             .foregroundStyle(.white)
@@ -355,6 +533,11 @@ struct ContentView: View {
         return false
     }
 
+    private var currentAppDisplayName: String {
+        let trimmed = remoteStore.currentAppName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Home" : trimmed
+    }
+
     private var currentVolumeProgress: Double {
         guard let level = remoteStore.volumeLevel,
               let max = remoteStore.volumeMaximum,
@@ -362,6 +545,78 @@ struct ContentView: View {
             return 0
         }
         return Double(level) / Double(max)
+    }
+
+    private var statusAccent: Color {
+        switch remoteStore.status {
+        case .connected:
+            return Color(red: 0.19, green: 0.84, blue: 0.62)
+        case .connecting, .discovering, .awaitingCode:
+            return Color(red: 0.11, green: 0.54, blue: 0.96)
+        case .error:
+            return Color(red: 1.0, green: 0.45, blue: 0.45)
+        default:
+            return Color.white.opacity(0.75)
+        }
+    }
+
+    private var cardBackground: some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(Color.white.opacity(0.07))
+    }
+
+    private var cardStroke: some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .stroke(Color.white.opacity(0.10), lineWidth: 1)
+    }
+
+    private var innerCardBackground: some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(Color.white.opacity(0.05))
+    }
+
+    @ViewBuilder
+    private var appSettingsControl: some View {
+        if #available(macOS 14.0, *) {
+            SettingsLink {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 46, height: 46)
+                    .background(
+                        Circle()
+                            .fill(Color.white.opacity(0.08))
+                    )
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            .accessibilityLabel("Open Settings")
+        } else {
+            Button {
+                let opened = NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                if !opened {
+                    _ = NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
+                }
+            } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 46, height: 46)
+                    .background(
+                        Circle()
+                            .fill(Color.white.opacity(0.08))
+                    )
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            .accessibilityLabel("Open Settings")
+        }
     }
 }
 

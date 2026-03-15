@@ -2,6 +2,10 @@ import SwiftUI
 
 @main
 struct AndroidTVRemoteApp: App {
+    init() {
+        LocalBridgeServer.shared.applyStoredConfiguration()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -10,6 +14,10 @@ struct AndroidTVRemoteApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) { }
+        }
+
+        Settings {
+            BridgeSettingsView()
         }
     }
 }

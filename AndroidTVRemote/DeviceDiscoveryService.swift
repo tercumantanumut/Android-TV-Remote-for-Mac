@@ -4,6 +4,8 @@ import Foundation
 
 @MainActor
 final class DeviceDiscoveryService: NSObject, ObservableObject {
+    static let shared = DeviceDiscoveryService()
+
     @Published private(set) var devices: [RemoteDevice] = []
     @Published private(set) var isSearching = false
 

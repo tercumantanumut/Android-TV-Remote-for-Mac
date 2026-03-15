@@ -36,6 +36,70 @@ In short: the app was built and stabilized through an agent-driven workflow on S
 - App launch shortcuts
 - Basic text input sending
 
+## Settings and bridge (agent control)
+
+The macOS app now has a real **Settings scene** and a local automation bridge.
+
+Open Settings from:
+
+- App menu: `AndroidTVRemote > Settings...`
+- Gear button in app header
+
+In Settings (`BridgeSettingsView`), you can configure:
+
+- **Enable Local HTTP Bridge**
+- **Bridge Port** (default `6468`)
+- **Bridge Token** (required; sent as `x-bridge-token` header)
+
+When enabled, agent clients can call the same session/control path as the UI.
+
+## Programmatic interface (local HTTP bridge)
+
+Base URL (default): `http://127.0.0.1:6468`
+
+Auth header:
+
+- `x-bridge-token: <your-token>`
+
+Endpoints:
+
+- `GET /bridge/health`
+- `GET /bridge/config`
+- `GET /bridge/devices`
+- `GET /bridge/state`
+- `POST /bridge/action`
+
+### POST /bridge/action
+
+JSON body supports:
+
+- `start_discovery`
+- `connect` (requires `deviceId`)
+- `submit_pairing_code` (requires `pairingCode`)
+- `send_command` (requires `command`; e.g. `home`, `back`, `play_pause`, `power`)
+- `send_key` (requires `keyCode`; optional `direction`: `short`, `start_long`, `end_long`)
+- `launch_app` (requires `appLink`, e.g. `market://launch?id=com.netflix.ninja`)
+- `send_text` (requires `text`)
+- `disconnect`
+
+All bridge actions route into `RemoteControlStore` / `AndroidTVSession`, so agent and UI control share the same connection, pairing, and state behavior.
+
+This interface is intended to be easy to drop into agent instructions or a `skills.md` file: health check first, discover devices, connect once, pair only when required, then reuse the same session for commands.
+
+## Protocol alignment with reference implementation
+
+The bridge/control path is aligned with the Android TV remote protocol references in:
+
+- `AndroidTVRemote/Support/Reference/remote.py`
+- `AndroidTVRemote/Support/Reference/pairing.py`
+
+Key alignment points:
+
+- Same pairing concept and PIN expectations (6-char hex)
+- Same remote key injection shape (`key_code`, `direction` semantics)
+- Same app-link launching pattern
+- Same single-session behavior for status/state
+
 ## App architecture
 
 High-level modules:
@@ -52,6 +116,10 @@ High-level modules:
   - Pairing and command transport internals (TLS, message encoding/decoding, protocol helpers)
 - `RemoteIdentityStore.swift`
   - Local client identity generation/loading used for TLS pairing/auth flow
+- `LocalBridgeServer.swift`
+  - Local HTTP bridge server for agent-driven commands
+- `AgentBridgeService.swift`
+  - Bridge-facing façade into discovery + remote store
 
 ## Pairing + connection notes
 
@@ -116,6 +184,12 @@ If pairing keeps refreshing on TV:
 1. Re-run pairing once
 2. Confirm app is the latest version from this repository
 3. Disconnect and reconnect device selection in app
+
+If bridge requests return 401:
+
+1. Confirm bridge is enabled in Settings
+2. Confirm your request includes `x-bridge-token`
+3. Confirm token matches configured value exactly
 
 ---
 

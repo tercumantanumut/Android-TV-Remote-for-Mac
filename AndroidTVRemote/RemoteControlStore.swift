@@ -4,6 +4,8 @@ import SwiftUI
 
 @MainActor
 final class RemoteControlStore: ObservableObject {
+    static let shared = RemoteControlStore()
+
     @Published private(set) var status: RemoteStatus = .idle
     @Published private(set) var pairedDevice: RemoteDevice?
     @Published private(set) var currentAppName = "Home"
@@ -83,6 +85,18 @@ final class RemoteControlStore: ObservableObject {
     func send(_ command: RemoteCommand) {
         lastError = nil
         session.send(command)
+    }
+
+    func sendRawKeyCode(_ keyCode: UInt, direction: Direction = .SHORT) {
+        lastError = nil
+        session.sendRawKeyCode(keyCode, direction: direction)
+    }
+
+    func sendAppLink(_ appLink: String) {
+        let normalized = appLink.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return }
+        lastError = nil
+        session.sendAppLink(normalized)
     }
 
     func sendTextDraft() {

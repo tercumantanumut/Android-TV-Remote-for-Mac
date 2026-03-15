@@ -144,6 +144,21 @@ final class AndroidTVSession {
         }
     }
 
+    func sendRawKeyCode(_ keyCode: UInt, direction: Direction = .SHORT) {
+        guard Key(rawValue: keyCode) == nil else {
+            if let mapped = Key(rawValue: keyCode) {
+                remoteManager?.send(KeyPress(mapped, direction))
+            }
+            return
+        }
+
+        remoteManager?.send(RawKeyPress(keyCode: keyCode, direction: direction))
+    }
+
+    func sendAppLink(_ appLink: String) {
+        remoteManager?.send(DeepLink(appLink))
+    }
+
     private func keyCode(for scalar: UnicodeScalar) -> Key? {
         switch scalar {
         case "A"..."Z":
